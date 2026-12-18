@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 國際華語特會 苗中苗南區報名暨交通查詢</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", sans-serif; background: #f4f6f9; color: #222; margin: 0; padding: 24px; font-size: 18px; line-height: 1.5; }
+    .container { max-width: 1000px; margin: 0 auto; background: #fff; padding: 28px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { font-size: 2rem; color: #1a4b84; margin-bottom: 6px; }
+    .subtitle { color: #555; font-size: 1.1rem; margin-bottom: 24px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; align-items: center; }
+    select, input { padding: 12px 16px; font-size: 1.15rem; border: 1px solid #ccc; border-radius: 8px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 26px; }
+    .stat-card { background: #eef4fb; padding: 18px; border-radius: 8px; text-align: center; }
+    .stat-num { font-size: 2rem; font-weight: bold; color: #1a4b84; }
+    .stat-label { font-size: 1rem; color: #444; margin-top: 6px; }
+    .filter-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .filter-btn { padding: 10px 18px; font-size: 1.05rem; border: 1px solid #1a4b84; background: #fff; color: #1a4b84; border-radius: 24px; cursor: pointer; }
+    .filter-btn.active { background: #1a4b84; color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 1.1rem; }
+    th, td { padding: 14px 12px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+    th { background: #f8fafc; color: #333; font-size: 1.15rem; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 0.95rem; background: #e3f2fd; color: #0d47a1; }
+    small { font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>2027 國際華語特會 苗中苗南區眾召會報名查詢</h1>
+    <div class="subtitle">2 月 20 日（週六）至 2 月 21 日（主日）｜資料即時同步自報名統計表</div>
+
+    <div class="controls">
+      <select id="churchSelect">
+        <option value="ALL">全部召會 / 區</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="輸入姓名關鍵字查詢..." />
+    </div>
+
+    <div class="stats-grid" id="statsPanel">
+      <div class="stat-card"><div class="stat-num" id="statTotal">-</div><div class="stat-label">報名總人數（含兒童）</div></div>
+      <div class="stat-card"><div class="stat-num" id="statBus1">-</div><div class="stat-label">週六 (2/20) 搭遊覽車</div></div>
+      <div class="stat-card"><div class="stat-num" id="statBus2">-</div><div class="stat-label">主日 (2/21) 搭遊覽車</div></div>
+      <div class="stat-card"><div class="stat-num" id="statRate">-</div><div class="stat-label">達基數比例</div></div>
+    </div>
+
+    <div class="filter-btns">
+      <button class="filter-btn active" data-filter="ALL">全部名單</button>
+      <button class="filter-btn" data-filter="BUS1">週六搭遊覽車</button>
+      <button class="filter-btn" data-filter="BUS2">主日搭遊覽車</button>
+      <button class="filter-btn" data-filter="DRIVE">兩天皆自行開車</button>
+    </div>
+
+    <div id="statusMsg">正在讀取最新報名資料，請稍候...</div>
+    <table id="resultTable" style="display:none;">
+      <thead>
+        <tr>
+          <th>召會/區</th>
+          <th>姓名</th>
+          <th>同行兒童/青少年</th>
+          <th>週六 (2/20)</th>
+          <th>主日 (2/21)</th>
+          <th>應繳費用</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbyAbljR_hrY33npWTQUfAv1fWiwUtZKRw_CClGqskjurZP-Oc0hZ4extlYOluiLXaHB/exec";
+    let allStats = [];
+    let allRecords = [];
+    let currentFilter = "ALL";
+
+    async function loadData() {
+      try {
+        const res = await fetch(API_URL);
+        const json = await res.json();
+        allStats = json.stats;
+        allRecords = json.records;
+
+        const select = document.getElementById("churchSelect");
+        allStats.forEach(s => {
+          const opt = document.createElement("option");
+          opt.value = s.church;
+          opt.textContent = s.church;
+          select.appendChild(opt);
+        });
+
+        document.getElementById("statusMsg").style.display = "none";
+        document.getElementById("resultTable").style.display = "table";
+        render();
+      } catch (err) {
+        document.getElementById("statusMsg").textContent = "讀取失敗，請確認 Apps Script 部署權限設為「所有人」。";
+      }
+    }
+
+    function render() {
+      const church = document.getElementById("churchSelect").value;
+      const keyword = document.getElementById("searchInput").value.trim();
+
+      // 更新上方統計卡片
+      if (church === "ALL") {
+        const totalPeople = allStats.reduce((sum, s) => sum + Number(s.adults) + Number(s.children), 0);
+        const totalBase = allStats.reduce((sum, s) => sum + Number(s.base), 0);
+        const bus1 = allStats.reduce((sum, s) => sum + Number(s.busDay1), 0);
+        const bus2 = allStats.reduce((sum, s) => sum + Number(s.busDay2), 0);
+        document.getElementById("statTotal").textContent = totalPeople + " 人";
+        document.getElementById("statBus1").textContent = bus1 + " 人";
+        document.getElementById("statBus2").textContent = bus2 + " 人";
+        document.getElementById("statRate").textContent = Math.round((totalPeople / totalBase) * 100) + "%";
+      } else {
+        const s = allStats.find(item => item.church === church);
+        if (s) {
+          document.getElementById("statTotal").textContent = (Number(s.adults) + Number(s.children)) + " 人";
+          document.getElementById("statBus1").textContent = s.busDay1 + " 人";
+          document.getElementById("statBus2").textContent = s.busDay2 + " 人";
+          document.getElementById("statRate").textContent = Math.round(Number(s.rate) * 100) + "%";
+        }
+      }
+
+      // 篩選名單
+      const filtered = allRecords.filter(r => {
+        if (church !== "ALL" && r.church !== church) return false;
+        if (keyword && !r.name.includes(keyword) && !r.kids.join(",").includes(keyword)) return false;
+        if (currentFilter === "BUS1" && r.day1Trans === "自行開車") return false;
+        if (currentFilter === "BUS2" && r.day2Trans === "自行開車") return false;
+        if (currentFilter === "DRIVE" && (r.day1Trans !== "自行開車" || r.day2Trans !== "自行開車")) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = filtered.map(r => `
+        <tr>
+          <td><span class="badge">${r.church}</span></td>
+          <td><strong>${r.name}</strong><br><small style="color:#777">${r.phone}</small></td>
+          <td>${r.kids.length ? r.kids.join("、") : "-"}</td>
+          <td>${r.day1Trans}<br><small>晚餐：${r.day1Meal}</small></td>
+          <td>${r.day2Trans}<br><small>中餐：${r.day2Meal}</small></td>
+          <td><strong>$${r.fee}</strong></td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("churchSelect").addEventListener("change", render);
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
